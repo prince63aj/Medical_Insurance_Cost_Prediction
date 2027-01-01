@@ -197,6 +197,8 @@ The app accepts ages 18-64, BMI values from 10-70, and 0-5 children; these limit
 
 ### Run app tests
 
+The tests cover app input feature generation and a trained preprocessing/model pipeline save-and-load round trip.
+
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests
 ```

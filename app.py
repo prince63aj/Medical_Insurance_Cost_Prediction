@@ -58,6 +58,10 @@ def build_customer_features(
     )
 
 
+def load_model(model_path: Path = MODEL_PATH):
+    return joblib.load(model_path)
+
+
 def main():
     import streamlit as st
 
@@ -78,7 +82,7 @@ def main():
         )
         st.stop()
 
-    model = joblib.load(MODEL_PATH)
+    model = load_model()
 
     with st.form("customer_details"):
         left, right = st.columns(2)

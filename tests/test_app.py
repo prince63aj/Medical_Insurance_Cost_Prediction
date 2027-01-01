@@ -1,6 +1,16 @@
+import tempfile
 import unittest
+from pathlib import Path
 
-from app import build_customer_features
+import joblib
+import numpy as np
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.linear_model import Ridge
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+from app import build_customer_features, load_model
 
 
 class BuildCustomerFeaturesTests(unittest.TestCase):
@@ -64,6 +74,60 @@ class BuildCustomerFeaturesTests(unittest.TestCase):
                 smoker="no",
                 region="northeast",
             )
+
+
+class ModelPersistenceTests(unittest.TestCase):
+    def test_saved_pipeline_reloads_with_identical_prediction(self):
+        customers = pd.concat(
+            [
+                build_customer_features(25, "female", 22.0, 0, "no", "northeast"),
+                build_customer_features(42, "male", 31.0, 2, "yes", "southwest"),
+                build_customer_features(55, "female", 27.5, 1, "no", "northwest"),
+                build_customer_features(36, "male", 35.0, 3, "yes", "southeast"),
+            ],
+            ignore_index=True,
+        )
+        targets = np.array([3000.0, 18000.0, 7000.0, 22000.0])
+        numeric_features = [
+            "age",
+            "bmi",
+            "children",
+            "smoker_flag",
+            "smoker_obese",
+            "smoker_age",
+            "smoker_bmi",
+        ]
+        categorical_features = ["sex", "region", "age_group", "bmi_category"]
+        model = Pipeline(
+            [
+                (
+                    "preprocessor",
+                    ColumnTransformer(
+                        [
+                            ("numeric", StandardScaler(), numeric_features),
+                            (
+                                "categorical",
+                                OneHotEncoder(
+                                    drop="first", handle_unknown="ignore"
+                                ),
+                                categorical_features,
+                            ),
+                        ]
+                    ),
+                ),
+                ("regressor", Ridge()),
+            ]
+        ).fit(customers, targets)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            model_path = Path(temp_dir) / "insurance_cost_model.joblib"
+            joblib.dump(model, model_path)
+            reloaded_model = load_model(model_path)
+
+        np.testing.assert_allclose(
+            reloaded_model.predict(customers),
+            model.predict(customers),
+        )
 
 
 if __name__ == "__main__":
