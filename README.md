@@ -75,7 +75,7 @@ This project uses Python for data analysis, visualization, data preprocessing an
 - Handling missing values.
 - Removing duplicate records.
 - Checking inconsistent records.
-- Detecting and handling outliers.
+- Detecting and inspecting outliers; valid BMI observations are retained.
 - Encoding categorical variables.
 - Feature scaling.
 
@@ -137,6 +137,8 @@ Medical-Insurance-Cost-Prediction/
 │
 ├── app.py
 │
+├── train_model.py
+│
 ├── insurance.csv
 │
 ├── requirements.txt
@@ -188,13 +190,19 @@ The notebook saves the trained model and its calibrated prediction-interval sett
 
 ### Run the prediction app
 
-Run all cells in `Analysis.ipynb` first so the trained model file exists, then start the app from the project folder:
+Start the app from the project folder. If the generated model bundle is missing, the app trains the selected RBF SVR from `insurance.csv` on first launch, calibrates its prediction interval, and saves the bundle locally. Later launches reuse that file.
 
 ```powershell
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-The app accepts ages 18-64, BMI values from 10-70, and 0-5 children; these limits match the notebook's feature categories and observed child-count range. It displays a 90% split-conformal prediction interval calibrated from a held-out part of the training data. This targets marginal coverage on similar data and is not a guarantee for an individual or an insurance quote.
+To build or refresh the model bundle without launching the app:
+
+```powershell
+.\.venv\Scripts\python.exe train_model.py
+```
+
+The app accepts ages 18-64, BMI values from 10-70, and 0-5 children. It warns when BMI is outside the range observed in the model-training split, since predictions beyond that range are extrapolations. BMI outliers are retained rather than globally capped before splitting. The app displays a 90% split-conformal prediction interval calibrated from a held-out part of the training data. This targets marginal coverage on similar data and is not a guarantee for an individual or an insurance quote.
 
 ### Example prediction
 
@@ -209,7 +217,7 @@ With the model bundle produced by the current seeded notebook run:
 | Smoking status | No |
 | Region | Northeast |
 
-The app estimates charges of **$6,375.61** and displays a 90% prediction interval of **$0.00-$12,930.06**. Results may vary with dependency versions or if the model is retrained.
+The app estimates charges of **$6,393.74** and displays a 90% prediction interval of **$0.00-$13,092.04**. Results may vary with dependency versions or if the model is retrained.
 
 ### Run app tests
 
@@ -234,7 +242,7 @@ The tests cover app input feature generation and a trained preprocessing/model p
 
 The analysis explores the influence of different demographic and lifestyle factors on medical insurance expenses.
 
-For the current seeded split, the 90% individual prediction interval covered 91.8% of held-out test cases with a mean width of about $12,280. This is an empirical result for this dataset and split, not an individual guarantee.
+For the current seeded split, the 90% individual prediction interval covered 91.8% of held-out test cases with a mean width of about $12,524. This is an empirical result for this dataset and split, not an individual guarantee.
 
 Some important patterns investigated include:
 

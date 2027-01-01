@@ -7,13 +7,19 @@ import pandas as pd
 
 
 MODEL_PATH = Path(__file__).with_name("insurance_cost_model.joblib")
+DATA_PATH = Path(__file__).with_name("insurance.csv")
 SEX_VALUES = ("female", "male")
 SMOKER_VALUES = ("no", "yes")
 REGION_VALUES = ("northeast", "northwest", "southeast", "southwest")
 
 
 def build_customer_features(
-    age: int, sex: str, bmi: float, children: int, smoker: str, region: str
+    age: int,
+    sex: str,
+    bmi: float,
+    children: int,
+    smoker: str,
+    region: str,
 ) -> pd.DataFrame:
     if not 18 <= age <= 64:
         raise ValueError("Age must be between 18 and 64.")
@@ -41,7 +47,7 @@ def build_customer_features(
         labels=["Underweight", "Normal", "Overweight", "Obese"],
     )[0]
 
-    return pd.DataFrame(
+    features = pd.DataFrame(
         [
             {
                 "age": age,
@@ -58,6 +64,17 @@ def build_customer_features(
             }
         ]
     )
+    features["age_group"] = pd.Categorical(
+        features["age_group"],
+        categories=["18-29", "30-39", "40-49", "50-64"],
+        ordered=True,
+    )
+    features["bmi_category"] = pd.Categorical(
+        features["bmi_category"],
+        categories=["Underweight", "Normal", "Overweight", "Obese"],
+        ordered=True,
+    )
+    return features
 
 
 def conformal_interval_radius(y_true, y_pred, coverage: float = 0.9) -> float:
@@ -81,11 +98,16 @@ def conformal_interval_radius(y_true, y_pred, coverage: float = 0.9) -> float:
 
 def load_model(model_path: Path = MODEL_PATH):
     bundle = joblib.load(model_path)
-    required_keys = {"model", "interval_radius", "interval_coverage"}
+    required_keys = {
+        "model",
+        "interval_radius",
+        "interval_coverage",
+        "bmi_training_range",
+    }
     if not isinstance(bundle, dict) or not required_keys.issubset(bundle):
         raise ValueError(
-            "The saved artifact does not include calibrated prediction intervals. "
-            "Rerun all cells in Analysis.ipynb."
+            "The saved artifact is outdated. Delete insurance_cost_model.joblib and "
+            "restart the app, or run train_model.py to rebuild it."
         )
     if not callable(getattr(bundle["model"], "predict", None)):
         raise ValueError("The saved artifact does not contain a usable prediction model.")
@@ -93,7 +115,28 @@ def load_model(model_path: Path = MODEL_PATH):
         raise ValueError("The saved prediction interval radius is invalid.")
     if not 0 < bundle["interval_coverage"] < 1:
         raise ValueError("The saved prediction interval coverage is invalid.")
+    bmi_range = bundle["bmi_training_range"]
+    if (
+        not isinstance(bmi_range, (tuple, list))
+        or len(bmi_range) != 2
+        or not np.isfinite(bmi_range).all()
+        or bmi_range[0] >= bmi_range[1]
+    ):
+        raise ValueError("The saved BMI training range is invalid.")
     return bundle
+
+
+def load_or_train_model(
+    model_path: Path = MODEL_PATH, data_path: Path = DATA_PATH
+):
+    if model_path.is_file():
+        return load_model(model_path)
+
+    from train_model import train_prediction_bundle
+
+    bundle = train_prediction_bundle(data_path)
+    joblib.dump(bundle, model_path)
+    return load_model(model_path)
 
 
 def main():
@@ -109,19 +152,11 @@ def main():
         "or a substitute for advice from an insurance provider."
     )
 
-    if not MODEL_PATH.is_file():
-        st.error(
-            "The trained model file was not found. Run all cells in "
-            "Analysis.ipynb first to create insurance_cost_model.joblib."
-        )
-        st.stop()
-
     try:
-        bundle = load_model()
+        with st.spinner("Loading or training the prediction model..."):
+            bundle = load_or_train_model()
     except ValueError as error:
-        st.error(
-            f"{error} Run all cells in Analysis.ipynb to refresh the model artifact."
-        )
+        st.error(str(error))
         st.stop()
 
     with st.form("customer_details"):
@@ -141,6 +176,13 @@ def main():
         submitted = st.form_submit_button("Estimate insurance charges")
 
     if submitted:
+        bmi_min, bmi_max = bundle["bmi_training_range"]
+        if not bmi_min <= bmi <= bmi_max:
+            st.warning(
+                f"BMI is outside the model-training range "
+                f"({bmi_min:.2f}-{bmi_max:.2f}); this prediction is an extrapolation "
+                "and may be less reliable."
+            )
         customer = build_customer_features(
             age=age,
             sex=sex,

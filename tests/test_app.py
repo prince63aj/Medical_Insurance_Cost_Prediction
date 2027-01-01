@@ -10,7 +10,12 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from app import build_customer_features, conformal_interval_radius, load_model
+from app import (
+    build_customer_features,
+    conformal_interval_radius,
+    load_model,
+    load_or_train_model,
+)
 
 
 class BuildCustomerFeaturesTests(unittest.TestCase):
@@ -75,6 +80,20 @@ class BuildCustomerFeaturesTests(unittest.TestCase):
                 region="northeast",
             )
 
+    def test_retains_valid_bmi_instead_of_global_capping(self):
+        features = build_customer_features(
+            age=40,
+            sex="male",
+            bmi=70.0,
+            children=0,
+            smoker="yes",
+            region="northeast",
+        )
+
+        self.assertEqual(features.loc[0, "bmi"], 70.0)
+        self.assertEqual(features.loc[0, "bmi_category"], "Obese")
+        self.assertEqual(features.loc[0, "smoker_bmi"], 70.0)
+
 
 class ModelPersistenceTests(unittest.TestCase):
     def test_saved_pipeline_reloads_with_identical_prediction(self):
@@ -122,6 +141,7 @@ class ModelPersistenceTests(unittest.TestCase):
             "model": model,
             "interval_radius": 1234.5,
             "interval_coverage": 0.9,
+            "bmi_training_range": (16.0, 52.0),
         }
 
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -135,6 +155,25 @@ class ModelPersistenceTests(unittest.TestCase):
         )
         self.assertEqual(reloaded_bundle["interval_radius"], 1234.5)
         self.assertEqual(reloaded_bundle["interval_coverage"], 0.9)
+
+
+class TrainingBundleTests(unittest.TestCase):
+    def test_trains_and_saves_bundle_when_artifact_is_missing(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            model_path = Path(temp_dir) / "insurance_cost_model.joblib"
+            bundle = load_or_train_model(model_path=model_path)
+
+            self.assertTrue(model_path.is_file())
+            self.assertEqual(bundle["interval_coverage"], 0.9)
+            self.assertGreater(bundle["interval_radius"], 0)
+            self.assertLess(
+                bundle["bmi_training_range"][0],
+                bundle["bmi_training_range"][1],
+            )
+            sample = build_customer_features(
+                35, "female", 26.0, 1, "no", "northeast"
+            )
+            self.assertTrue(np.isfinite(bundle["model"].predict(sample)[0]))
 
 
 class ConformalIntervalTests(unittest.TestCase):
