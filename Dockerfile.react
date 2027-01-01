@@ -1,0 +1,18 @@
+FROM node:22-bookworm-slim AS web
+WORKDIR /ui
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN VITE_HOSTED=true npm run build
+
+FROM python:3.13-slim
+WORKDIR /app
+ENV PORT=10000 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 PYTHONDONTWRITEBYTECODE=1
+COPY requirements-core.txt requirements-api.txt ./
+RUN pip install --no-cache-dir -r requirements-api.txt && useradd --create-home runner
+COPY api.py app.py hosted.py train_model.py monitoring.py history.py explain.py report.py insurance.csv benchmark.csv ./
+RUN python train_model.py
+COPY --from=web /ui/dist /app/frontend/dist
+USER runner
+EXPOSE 10000
+CMD ["sh", "-c", "exec python -m uvicorn hosted:app --host 0.0.0.0 --port \"$PORT\" --no-access-log"]

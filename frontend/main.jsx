@@ -11,14 +11,15 @@ const labels = {age:'Age', bmi:'BMI', sex:'Sex', children:'Children', smoker:'Sm
 const tabs = [['Estimator',LayoutDashboard],['Compare',GitCompareArrows],['Insights',ChartNoAxesCombined],['Models',Layers]]
 const money = n => n.toLocaleString('en-US',{style:'currency',currency:'USD'})
 const title = s => String(s).replace(/^./,c=>c.toUpperCase())
-const login = new URLSearchParams(location.hash.slice(1)).get('login')
+const hosted = import.meta.env.VITE_HOSTED === "true"
+const login = !hosted && new URLSearchParams(location.hash.slice(1)).get('login')
 history.replaceState(null,'',location.pathname)
 const session = login ? fetch('/local/session',{method:'POST',headers:{'X-Launch-Code':login}}) : Promise.resolve()
 async function api(path, body, signal){
   await session
   const res = await fetch('/v1/'+path,{signal,method:body?'POST':'GET',
     headers:{'X-ChargeScope':'browser','Content-Type':'application/json'},body:JSON.stringify(body)})
-  if(res.status===401) throw Error('Open the one-time link printed by serve_ui.py. Restart it for a new link.')
+  if(res.status===401) throw Error(hosted ? 'Reload and sign in again.' : 'Open the one-time link printed by serve_ui.py. Restart it for a new link.')
   if(!res.ok) throw Error('Request failed ('+res.status+'). Check the local service and try again.')
   return path==='report'?res.blob():res.json()
 }
@@ -125,7 +126,7 @@ function App(){
       <div className="brand"><span><Activity strokeWidth={2.6}/></span>ChargeScope</div>
       <nav>{tabs.map(([name,Icon],i)=><button key={name} aria-current={i===tab?'page':undefined}
         onClick={()=>setTab(i)}><Icon/>{name}</button>)}</nav>
-      <div className="status"><i/>Local workspace</div>
+      <div className="status"><i/>{hosted?"Hosted workspace":"Local workspace"}</div>
     </div></header>
     <main className="wrap">
       <div className="heading flex justify-between items-center gap-3 flex-wrap">

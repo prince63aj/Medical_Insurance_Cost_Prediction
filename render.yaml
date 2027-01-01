@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: chargescope
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile.react
+    healthCheckPath: /health/ready
+    autoDeployTrigger: "off"
+    envVars:
+      - key: INSURANCE_API_KEY
+        generateValue: true
+      - key: DASHBOARD_PASSWORD
+        generateValue: true

@@ -49,3 +49,12 @@ jobs:
           docker run -d --name dashboard -p 127.0.0.1:8501:8501 insurance-dashboard
           curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:8501/_stcore/health
           docker exec dashboard python -c "from streamlit.testing.v1 import AppTest; app = AppTest.from_file('app.py').run(timeout=60); assert not app.exception and app.metric"
+      - name: Build hosted React service
+        run: docker build -f Dockerfile.react -t chargescope .
+      - name: Verify hosted service access and prediction
+        run: |
+          export DASHBOARD_PASSWORD=$(openssl rand -hex 24)
+          export INSURANCE_API_KEY=$(openssl rand -hex 32)
+          docker run -d --name hosted -e DASHBOARD_PASSWORD -e INSURANCE_API_KEY -p 127.0.0.1:10000:10000 chargescope
+          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:10000/health/ready
+          python tests/check_hosted.py http://127.0.0.1:10000

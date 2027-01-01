@@ -11,3 +11,16 @@
 !.streamlit/
 !.streamlit/config.toml
 !requirements-core.txt
+!Dockerfile.react
+!requirements-api.txt
+!api.py
+!hosted.py
+!history.py
+!frontend/
+frontend/*
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/*.jsx
+!frontend/vite.config.js
+!frontend/style.css
