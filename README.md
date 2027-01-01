@@ -13,10 +13,11 @@ This project uses Python for data analysis, visualization, data preprocessing an
 - Understand the factors that influence medical insurance charges.
 - Perform Exploratory Data Analysis (EDA) to identify patterns and relationships.
 - Clean and preprocess the dataset.
-- Apply feature engineering and feature selection.
+- Apply feature engineering and fold-safe preprocessing.
 - Build and compare different regression models.
 - Improve model performance using hyperparameter tuning.
-- Evaluate the final model using appropriate regression metrics.
+- Evaluate average performance and fold-to-fold variation.
+- Inspect held-out residuals and subgroup error patterns.
 
 ## Dataset Information
 
@@ -31,6 +32,7 @@ This project uses Python for data analysis, visualization, data preprocessing an
 - Total Columns: 7
 - File Format: CSV
 - Target Variable: `charges`
+- One duplicate row is removed before modeling (1,337 rows remain).
 
 ### Dataset Attributes
 
@@ -84,18 +86,21 @@ This project uses Python for data analysis, visualization, data preprocessing an
 
 ### 5. Machine Learning Models
 
-The following regression algorithms are implemented:
+The notebook compares a mean-prediction baseline with these regression approaches:
 
 1. Linear Regression
-2. Ridge Regression
-3. Random Forest Regressor
-4. Gradient Boosting Regressor
+2. Ridge Regression on original charges
+3. Ridge Regression on log-transformed charges
+4. Random Forest Regressor
+5. Gradient Boosting Regressor
+
+Scaling and one-hot encoding are fitted inside each model pipeline. The comparison reports mean and standard deviation across five shuffled cross-validation folds.
 
 ### 6. Hyperparameter Tuning
 
-GridSearchCV with 5-fold cross-validation is used to tune the selected models and improve their performance.
+GridSearchCV with the same five shuffled folds (seed `42`) is used to tune the selected models and improve their performance.
 
-Linear Regression is retained as a baseline model without hyperparameter tuning.
+Linear Regression is evaluated without hyperparameter tuning; a mean-prediction DummyRegressor is the baseline.
 
 ### 7. Model Evaluation
 
@@ -112,8 +117,9 @@ Model performance is compared before and after hyperparameter tuning.
 
 - Testing the selected model on the untouched test dataset.
 - Comparing actual and predicted insurance charges.
-- Analysing residuals.
+- Analysing residuals and held-out errors across demographic groups.
 - Identifying important features using permutation importance.
+- Saving and reloading the fitted pipeline with Joblib.
 - Documenting findings, limitations and conclusions.
 
 ## Project Structure
@@ -124,6 +130,10 @@ Medical-Insurance-Cost-Prediction/
 ├── Analysis.ipynb
 │
 ├── insurance.csv
+│
+├── requirements.txt
+│
+├── .gitignore
 │
 └── README.md
 ```
@@ -139,26 +149,38 @@ git clone https://github.com/prince63aj/Medical_Insurance_Cost_Prediction
 ### Step 2: Navigate to the Project Folder
 
 ```bash
-cd Medical-Insurance-Cost-Prediction
+cd Medical_Insurance_Cost_Prediction
 ```
 
-### Step 3: Install Required Libraries
+### Step 3: Create an Environment and Install Dependencies
 
-```bash
-pip install pandas numpy matplotlib seaborn scikit-learn jupyter
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### Step 4: Open the Notebook
+Use Python 3.13. The dependency versions are pinned in `requirements.txt`. In VS Code, select the `.venv` Python environment as the notebook kernel.
 
-Open the project folder in Visual Studio Code.
+### Step 4: Open and Run the Notebook
 
-Open `Analysis.ipynb` and select your Python environment.
+Open the project folder in Visual Studio Code, then open `Analysis.ipynb`.
 
-### Step 5: Run the Notebook
+Run all cells in order. Keep `insurance.csv` in the same folder as the notebook.
 
-Execute all notebook cells in order to perform the complete analysis and train the regression models.
+Alternatively, start Jupyter from the project folder:
 
-Make sure `insurance.csv` is present in the same directory as the notebook.
+```powershell
+.\.venv\Scripts\python.exe -m jupyter notebook Analysis.ipynb
+```
+
+The notebook saves `insurance_cost_model.joblib` in the project folder. This generated model file is ignored by Git.
+
+## Reproducibility
+
+- Train/test split seed: `42` (20% held out).
+- Cross-validation: five shuffled folds with seed `42`.
+- Random Forest, Gradient Boosting, and permutation-importance seeds: `42`.
+- Results may still vary across Python versions, operating systems, or numerical library implementations.
 
 ## Key Findings
 
