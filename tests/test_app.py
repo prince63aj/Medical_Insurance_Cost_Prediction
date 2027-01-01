@@ -46,11 +46,25 @@ class BuildCustomerFeaturesTests(unittest.TestCase):
             ],
         )
         self.assertEqual(features.loc[0, "age_group"], "30-39")
-        self.assertEqual(features.loc[0, "bmi_category"], "Overweight")
+        self.assertEqual(features.loc[0, "bmi_category"], "Obese")
         self.assertEqual(features.loc[0, "smoker_flag"], 1)
         self.assertEqual(features.loc[0, "smoker_obese"], 1)
         self.assertEqual(features.loc[0, "smoker_age"], 30)
         self.assertEqual(features.loc[0, "smoker_bmi"], 30.0)
+
+    def test_bmi_cutoffs_match_batch_features(self):
+        from app import add_customer_features
+
+        values = [18.49, 18.5, 24.99, 25, 29.99, 30]
+        labels = ["Underweight", "Normal", "Normal", "Overweight", "Overweight", "Obese"]
+        rows = pd.DataFrame({"age": 30, "bmi": values, "smoker": "yes"})
+        batch = add_customer_features(rows)
+        self.assertEqual(batch["bmi_category"].tolist(), labels)
+        for bmi, label in zip(values, labels):
+            with self.subTest(bmi=bmi):
+                row = build_customer_features(30, "male", bmi, 0, "yes", "northwest")
+                self.assertEqual(row.at[0, "bmi_category"], label)
+                self.assertEqual(row.at[0, "smoker_obese"], int(label == "Obese"))
 
     def test_non_smoker_interaction_features_are_zero(self):
         features = build_customer_features(
@@ -63,7 +77,7 @@ class BuildCustomerFeaturesTests(unittest.TestCase):
         )
 
         self.assertEqual(features.loc[0, "age_group"], "18-29")
-        self.assertEqual(features.loc[0, "bmi_category"], "Underweight")
+        self.assertEqual(features.loc[0, "bmi_category"], "Normal")
         self.assertEqual(features.loc[0, "smoker_flag"], 0)
         self.assertEqual(features.loc[0, "smoker_obese"], 0)
         self.assertEqual(features.loc[0, "smoker_age"], 0)

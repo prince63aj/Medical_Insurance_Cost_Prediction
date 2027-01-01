@@ -8,6 +8,98 @@ The aim of this project is to analyse these factors and develop a Machine Learni
 
 This project uses Python for data analysis, visualization, data preprocessing and model development.
 
+## Local prediction API
+
+Use Python 3.13 from the project root. Train once if the local model is missing or outdated. The service loads the saved model at startup and fails startup if its probe prediction fails. Restart after retraining.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-api.txt
+.\.venv\Scripts\python.exe train_model.py
+$env:INSURANCE_API_KEY = .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+# Open a child PowerShell for the client before launching the server.
+Start-Process powershell.exe
+.\.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000 --no-access-log
+```
+
+The child PowerShell inherits the generated key. Run this request there. For Swagger at http://127.0.0.1:8000/docs, use **Authorize** with the same key. The health and documentation endpoints remain public. Missing or incorrect keys return HTTP 401 for prediction requests. Startup requires at least 32 visible ASCII characters without spaces. To rotate the key, stop the service, regenerate the variable and restart both processes. Keep keys out of URLs, source control and logs.
+
+```powershell
+$profile = @{age=35; sex="female"; bmi=26.0; children=1; smoker="no"; region="northeast"}
+Invoke-RestMethod -Method Post -Headers @{"X-API-Key"=$env:INSURANCE_API_KEY} -Uri http://127.0.0.1:8000/v1/predict -ContentType application/json -Body ($profile | ConvertTo-Json)
+```
+
+The response includes estimated charges, lower and upper bounds in USD, the marginal coverage target and a BMI extrapolation flag. The example returns about $6,390.30 with the current seeded model. Invalid or extra fields return HTTP 422. Send profiles only in the JSON body. The API does not save profiles. This shared key only protects the API prediction endpoint. The standalone Streamlit dashboard loads the model directly. Keep both services on localhost and use synthetic inputs. The Docker image currently runs only the dashboard.
+
+- GET `/health/live` checks the process.
+- GET `/health/ready` runs a synthetic prediction and returns HTTP 503 on failure.
+
+Install the full `requirements.txt` for test dependencies. Run `python -m unittest discover -s tests` to check both interfaces.
+
+### Offline retraining and rollback
+
+Use `train_model.py` for initial setup. Subsequent runs of that script and the notebook export overwrite the local model directly. Use the commands below for controlled updates. Run one writer at a time and keep the original `insurance.csv` unchanged so its seeded 268-row test set stays fixed.
+
+```powershell
+# Rehearse on the original data without replacing the active model.
+.\.venv\Scripts\python.exe retrain.py train
+
+# When new labeled records are available, run the full candidate workflow.
+.\.venv\Scripts\python.exe retrain.py train --extra E:\data\additional.csv --validation E:\data\fresh.csv
+```
+
+The command automates training, tuning, calibration and comparison. It prints JSON and writes a candidate and report under `model_runs/<run_id>/`. Both optional CSVs use the original columns including actual charges. The additional CSV should contain all approved extra training records across updates. Each run starts from the original development data. Use a separate, previously unseen validation cohort. The script checks exact normalized row overlap within this run. It cannot detect repeated individuals or reuse of data across earlier runs. Do not use predicted charges as labels.
+
+The initial promotion policy requires at least 100 distinct fresh validation rows and a reduction of at least 1% in validation RMSE. On both sets MAE and RMSE must not increase, observed interval coverage must reach 90%, and the interval radius must not increase. These project defaults do not establish statistical significance. Review the report and subgroup performance before promotion. A completed training command can return `eligible: false`. No scheduled job or automatic switch is enabled.
+
+```powershell
+$runId = Read-Host "Reviewed run ID"
+.\.venv\Scripts\python.exe retrain.py promote $runId
+# Only if you need to restore the model replaced by this run
+.\.venv\Scripts\python.exe retrain.py rollback $runId
+```
+
+Promotion checks the current and replacement file fingerprints, backs up the existing bundle and atomically replaces the local file. Rollback checks both fingerprints again. Only use trusted local artifacts and protect the run directory from edits. Restart the API after either operation and check readiness and the model version. Docker images are separate and train their own model at build time. The Streamlit comparison charts and SHAP reference sample continue to use the original dataset.
+
+### Monitor the prediction API
+
+From the authenticated PowerShell client, read the current process metrics.
+
+```powershell
+$metrics = Invoke-RestMethod -Headers @{"X-API-Key"=$env:INSURANCE_API_KEY} -Uri http://127.0.0.1:8000/v1/monitoring
+$metrics | Select-Object requests, statuses, mean_latency_ms, drift_status, pending_successes
+$metrics.windows | Select-Object -Last 1 | ConvertTo-Json -Depth 6
+```
+
+All POST requests to /v1/predict count toward HTTP status totals and mean server latency. Only successful predictions enter drift monitoring. The API retains aggregate counts in memory for the last ten completed batches of 100 successful predictions. Each worker starts fresh on restart. The dashboard bypasses this endpoint. No database is required.
+
+The saved model includes training-set counts for the six inputs and model estimates. Age and BMI use the same groups as feature engineering. Estimated charges use USD cutoffs of 5,000, 10,000, 20,000 and 40,000. Each completed batch reports total variation distance for each distribution, calculated as half the sum of absolute differences in bin proportions. Zero means identical proportions and one means no overlap.
+
+The initial alert threshold of 0.15 is a heuristic. Review repeated alerts against traffic mix and data quality before acting. Small batches can trigger alerts by chance. Alerts appear in the response only. They cannot establish accuracy loss without observed charges. A status of `warming_up` means the first batch is incomplete. For `missing_reference`, rebuild the bundle with `train_model.py` and restart the API.
+
+### Optional prediction history
+
+History is disabled by default. Every successful API prediction includes `model_version`, the SHA-256 fingerprint of the exact saved model bundle loaded on startup. This identifies the artifact, excluding the serving code. With history disabled, `prediction_id` is null.
+
+To enable local SQLite history, set this variable in the server shell before starting Uvicorn from the repository root.
+
+```powershell
+$env:INSURANCE_DATABASE_URL = "sqlite:///predictions.db"
+```
+
+For PostgreSQL, set the same variable to a connection URL of the form `postgresql+psycopg://user:password@host:5432/database`. Supply credentials through your environment. The database must already exist and the account needs permission to create the table and index on first use. Install the updated API requirements before restarting.
+
+Save the response and fetch a record from the authenticated client shell.
+
+```powershell
+$headers = @{"X-API-Key"=$env:INSURANCE_API_KEY}
+$result = Invoke-RestMethod -Method Post -Headers $headers -Uri http://127.0.0.1:8000/v1/predict -ContentType application/json -Body ($profile | ConvertTo-Json)
+Invoke-RestMethod -Headers $headers -Uri "http://127.0.0.1:8000/v1/predictions/$($result.prediction_id)"
+```
+
+Only API predictions are recorded. The table stores a random UUID, UTC timestamp, model fingerprint and estimate rounded to cents. It excludes input profiles and keys. Anyone with the shared key and ID can read that record. Records persist until removed by the database operator. Unsetting the variable and restarting stops future writes and lookups without deleting existing records.
+
+A database initialization failure stops startup. Readiness checks table access. Database read or write errors return HTTP 503. Unknown IDs or disabled history return HTTP 404 on authenticated lookups. Local tests use a temporary SQLite file and CI repeats the history test against an isolated PostgreSQL service.
+
 ## Objectives
 
 - Understand the factors that influence medical insurance charges.
@@ -202,7 +294,60 @@ To build or refresh the model bundle without launching the app:
 .\.venv\Scripts\python.exe train_model.py
 ```
 
+The notebook and app share the same BMI categories. Values of 18.5, 25 and 30 begin the Normal, Overweight and Obese categories, respectively. If you trained a model before this change, run the training command above once to refresh the saved model.
+
 The app accepts ages 18-64, BMI values from 10-70, and 0-5 children. It warns when BMI is outside the range observed in the model-training split, since predictions beyond that range are extrapolations. BMI outliers are retained rather than globally capped before splitting. The app displays a 90% split-conformal prediction interval calibrated from a held-out part of the training data. This targets marginal coverage on similar data and is not a guarantee for an individual or an insurance quote.
+
+### Dashboard
+
+- **Estimate** shows the prediction interval and each input's dollar contribution. The sidebar controls the current profile.
+- **Compare profiles** holds an independent alternative. Copy the current profile before changing one field to isolate its effect on the estimate.
+- **Explore data** filters observed charges by region and plots them against age, BMI or number of children.
+- **Model comparison** shows the saved fold scores in `benchmark.csv`. Refresh them after changing the data or model grids with `python benchmark.py`.
+
+### How explanations work
+
+`explain.py` calculates interventional SHAP directly. It averages model outputs over a seeded sample of 32 original training rows for all 64 subsets of the six inputs. Each combination rebuilds age groups, BMI categories and smoking interactions. The reference prediction plus the six Shapley values equals the displayed estimate before rounding. The reference sample affects the values and mixing fields can produce unusual profiles. These contributions do not measure causal effects.
+
+### Additional model comparison
+
+`benchmark.py` uses the same preprocessing pipeline and 855 training rows as the standalone trainer. Three inner folds tune each candidate by mean squared error. Five shared outer folds estimate performance. The calibration and test sets are excluded. These figures are fold averages and differ from the notebook's single test split.
+
+| Model | MAE (USD) | RMSE (USD) | R? |
+|---|---:|---:|---:|
+| SVR | 2,020 | 4,470 | 0.851 |
+| CatBoost | 2,489 | 4,521 | 0.847 |
+| XGBoost | 2,548 | 4,566 | 0.844 |
+| LightGBM | 2,546 | 4,570 | 0.844 |
+
+SVR had the lowest mean RMSE among these configurations. The small RMSE gap to CatBoost may vary with the split. The benchmark leaves the deployed model unchanged.
+
+### Download an estimate
+
+In **Estimate**, select **Download current estimate (PDF)**. The one-page report includes the sidebar profile, estimated charges, interval and six SHAP contributions. It is generated in memory and includes personal inputs. Review the file before sharing it.
+
+### Track experiments locally
+
+From the project directory, use the following PowerShell commands. MLflow is optional. The tracking script imports the existing benchmark results, so rerun `benchmark.py` first when changing the model comparison.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-tracking.txt -c requirements-app.txt
+.\.venv\Scripts\python.exe track_benchmark.py
+.\.venv\Scripts\mlflow.exe server --backend-store-uri sqlite:///mlflow.db --host 127.0.0.1 --port 5000
+```
+
+Open http://127.0.0.1:5000 and select **Insurance regression**. Each import creates one parent run and four child runs. Compare mean_RMSE or inspect each fold using the RMSE metric. The database and artifacts stay local and are ignored by Git.
+
+### Run with Docker
+
+From the repository root with Docker running, build the dashboard and open http://127.0.0.1:8501 after startup.
+
+```powershell
+docker build -t insurance-dashboard .
+docker run --rm -p 127.0.0.1:8501:8501 insurance-dashboard
+```
+
+The build trains a fresh SVR from the bundled dataset and includes the saved comparison CSV. Rebuild after changing either file. The app runs as an unprivileged user. GitHub Actions runs the dashboard tests, builds the image and checks startup on pushes and pull requests.
 
 ### Example prediction
 
@@ -217,7 +362,7 @@ With the model bundle produced by the current seeded notebook run:
 | Smoking status | No |
 | Region | Northeast |
 
-The app estimates charges of **$6,393.74** and displays a 90% prediction interval of **$0.00-$13,092.04**. Results may vary with dependency versions or if the model is retrained.
+The app estimates charges of **$6,390.30** and displays a 90% prediction interval of **$0.00-$13,095.01**. Results may vary with dependency versions or if the model is retrained.
 
 ### Run app tests
 
@@ -242,7 +387,11 @@ The tests cover app input feature generation and a trained preprocessing/model p
 
 The analysis explores the influence of different demographic and lifestyle factors on medical insurance expenses.
 
-For the current seeded split, the 90% individual prediction interval covered 91.8% of held-out test cases with a mean width of about $12,524. This is an empirical result for this dataset and split, not an individual guarantee.
+The RBF SVR achieved an MAE of $2,000.29, an RMSE of $4,261.84 and an R? of 0.901 on 268 held-out records.
+
+For the current seeded split, the 90% individual prediction interval covered 91.8% of held-out test cases with a mean width of about $12,535. This is an empirical result for this dataset and split, not an individual guarantee.
+
+Coverage varied by smoking status. The interval covered 53 of 60 smokers (88.33%) and 193 of 208 non-smokers (92.79%). The small smoker sample limits how precisely we can estimate this difference.
 
 Some important patterns investigated include:
 

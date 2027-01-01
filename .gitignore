@@ -1,3 +1,10 @@
 /insurance_cost_model.joblib
 __pycache__/
 *.py[cod]
+/mlflow.db*
+/mlruns/
+/mlartifacts/
+/.venv/
+/predictions.db*
+.env
+/model_runs/
