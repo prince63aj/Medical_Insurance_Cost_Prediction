@@ -196,6 +196,21 @@ Run all cells in `Analysis.ipynb` first so the trained model file exists, then s
 
 The app accepts ages 18-64, BMI values from 10-70, and 0-5 children; these limits match the notebook's feature categories and observed child-count range. It displays a 90% split-conformal prediction interval calibrated from a held-out part of the training data. This targets marginal coverage on similar data and is not a guarantee for an individual or an insurance quote.
 
+### Example prediction
+
+With the model bundle produced by the current seeded notebook run:
+
+| Input | Value |
+|---|---|
+| Age | 35 |
+| Sex | Female |
+| BMI | 26.0 |
+| Children | 1 |
+| Smoking status | No |
+| Region | Northeast |
+
+The app estimates charges of **$6,375.61** and displays a 90% prediction interval of **$0.00-$12,930.06**. Results may vary with dependency versions or if the model is retrained.
+
 ### Run app tests
 
 The tests cover app input feature generation and a trained preprocessing/model pipeline save-and-load round trip.
