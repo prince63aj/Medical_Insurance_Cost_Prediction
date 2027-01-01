@@ -112,6 +112,7 @@ The models are evaluated using:
 - Root Mean Squared Error (RMSE)
 - R² Score
 - 95% bootstrap intervals for held-out MAE, RMSE and R²
+- A training-only learning curve for the selected model
 
 Model performance is compared before and after hyperparameter tuning.
 
@@ -183,6 +184,7 @@ The notebook saves `insurance_cost_model.joblib` in the project folder. This gen
 - Train/test split seed: `42` (20% held out).
 - Cross-validation: five shuffled folds with seed `42`.
 - Test-metric bootstrap: 1,000 resamples with seed `42`.
+- Learning-curve sample shuffle: seed `42`.
 - Random Forest, Gradient Boosting, and permutation-importance seeds: `42`.
 - Results may still vary across Python versions, operating systems, or numerical library implementations.
 
