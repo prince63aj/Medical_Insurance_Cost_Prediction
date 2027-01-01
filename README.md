@@ -93,6 +93,7 @@ The notebook compares a mean-prediction baseline with these regression approache
 3. Ridge Regression on log-transformed charges
 4. Random Forest Regressor
 5. Gradient Boosting Regressor
+6. RBF Support Vector Regressor
 
 Scaling and one-hot encoding are fitted inside each model pipeline. The comparison reports mean and standard deviation across five shuffled cross-validation folds.
 
