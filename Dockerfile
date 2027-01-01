@@ -1,8 +1,9 @@
 FROM python:3.13-slim
 WORKDIR /app
-COPY requirements-app.txt .
+COPY requirements-core.txt requirements-app.txt .
 RUN pip install --no-cache-dir -r requirements-app.txt && useradd --create-home runner
-COPY monitoring.py app.py train_model.py explain.py report.py insurance.csv benchmark.csv ./
+COPY .streamlit/config.toml .streamlit/config.toml
+COPY dashboard.css monitoring.py app.py train_model.py explain.py report.py insurance.csv benchmark.csv ./
 RUN python train_model.py
 USER runner
 EXPOSE 8501

@@ -1,3 +1,4 @@
+-r requirements-app.txt
 -r requirements-api.txt
 seaborn==0.13.2
 jupyter==1.1.1

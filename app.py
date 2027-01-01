@@ -146,9 +146,14 @@ def main():
     from report import prediction_pdf
     from explain import explain, reference_rows
 
-    st.set_page_config(page_title="Insurance charges", layout="wide")
-    st.title("Medical insurance charges")
-    st.caption("Educational estimates in USD from historical data. These are not insurance quotes.")
+    st.set_page_config(page_title="ChargeScope | Insurance analytics", layout="wide")
+    st.html(DATA_PATH.with_name("dashboard.css"))
+    st.html("""
+    <div class="brand">
+      <div class="mark"></div>
+      <b>ChargeScope</b><span>Medical insurance analytics</span>
+      <small>USD &nbsp; / &nbsp; MODEL ESTIMATES</small>
+    </div>""")
     try:
         bundle = load_or_train_model()
         data = pd.read_csv(DATA_PATH).drop_duplicates()
@@ -172,60 +177,75 @@ def main():
         result = predict_charges(bundle, person)
         value = result["estimate_usd"]
         delta = None if prior is None else f"{value-prior:+,.2f} USD vs current"
-        st.metric(label, f"${value:,.2f}", delta, delta_color="inverse", border=True)
-        st.caption(f'{bundle["interval_coverage"]:.0%} prediction interval  ?  '
-                   f'USD {result["lower_usd"]:,.0f} to {result["upper_usd"]:,.0f}')
+        st.metric(label, f"${value:,.2f}", delta, delta_color="inverse")
+        st.html(f'<div class="range">{bundle["interval_coverage"]:.0%} prediction interval'
+                f'<b>${result["lower_usd"]:,.0f} &ndash; ${result["upper_usd"]:,.0f}</b></div>')
         low, high = bundle["bmi_training_range"]
         if result["bmi_extrapolation"]:
             st.warning(f"BMI is outside the training range ({low:.2f} to {high:.2f}). "
                        "This estimate may be less reliable.")
         return value
 
-    with st.sidebar:
-        st.header("Current profile")
-        person = profile("base", dict(age=35, bmi=26., children=1, sex="female",
-                                      smoker="no", region="northeast"))
-        st.caption("Change any field to refresh the estimate.")
     prediction, scenario, analytics, comparison = st.tabs(
-        ["Estimate", "Compare profiles", "Explore data", "Model comparison"])
-    teal, orange = "#087F82", "#D56A34"
+        ["Estimate", "Compare", "Explore data", "Models"])
+    teal, orange = "#60e4c2", "#b5a0ff"
+    labels = {"age": "Age", "bmi": "BMI", "sex": "Sex", "region": "Region",
+              "smoker": "Smoking status", "children": "Children"}
     with prediction:
-        value = estimate(person, "Estimated charges")
-        st.caption("Interval coverage applies across similar cases. Individual charges may fall outside it.")
-        st.subheader("What influenced this estimate?")
-        baseline, effects = explain(bundle["model"], person, reference_rows(data))
-        st.write(f"The average prediction for 32 original reference profiles is USD {baseline:,.2f}. "
-                 "Add the six contributions below to reach the current estimate.")
-        st.download_button(
-            "Download current estimate (PDF)",
-            prediction_pdf(person, value, bundle, baseline, effects),
-            file_name="insurance-estimate.pdf", mime="application/pdf", on_click="ignore",
-        )
-        effects = effects.rename(index={"bmi": "BMI", "smoker": "Smoking status"}).sort_values()
-        fig = px.bar(x=effects.values, y=effects.index.str.capitalize().str.replace("Bmi", "BMI"),
-                     orientation="h", text=effects.values, labels={"x": "Contribution (USD)", "y": ""})
-        fig.update_traces(marker_color=[teal if v >= 0 else orange for v in effects],
-                          texttemplate="%{text:+,.0f}", textposition="outside", cliponaxis=False)
-        fig.update_layout(margin=dict(l=20, r=80, t=15, b=15), height=330)
-        st.plotly_chart(fig)
-        st.caption("Interventional SHAP values explain model behavior relative to the sample. "
-                   "They do not establish cause and effect.")
+        controls, results = st.columns([1, 2], gap="medium")
+        with controls, st.container(key="inputs"):
+            st.html('<div class="section-title">Your profile</div>'
+                    '<div class="description">Edit any field to update the estimate.</div>')
+            person = profile("base", dict(age=35, bmi=26., children=1, sex="female",
+                                          smoker="no", region="northeast"))
+            download = st.container()
+        with results:
+            with st.container(key="hero"):
+                value = estimate(person, "Estimated insurance charges")
+                st.caption("Based on historical charges. Individual costs may fall outside this range.")
+            with st.container(key="factors"):
+                st.html('<div class="section-title">What shapes your estimate?'
+                        '<span class="tag">SHAP</span></div>')
+                baseline, effects = explain(bundle["model"], person, reference_rows(data))
+                parts = [f'<div class="description">Compared with an average model estimate of '
+                         f'<b>${baseline:,.2f}</b> across 32 reference profiles.</div>',
+                         f'<div class="legend"><span><i style="background:{teal}"></i>Decreases estimate</span>'
+                         f'<span><i style="background:{orange}"></i>Increases estimate</span></div>']
+                scale = max(effects.abs().max(), 1)
+                for name, change in effects.sort_values(key=abs, ascending=False).items():
+                    color = teal if change < 0 else orange
+                    sign = "&minus;" if change < 0 else "+"
+                    parts.append(f'<div class="impact"><span>{labels[name]}</span>'
+                                 f'<div class="track"><div style="width:{abs(change)/scale:.2%};'
+                                 f'background:{color}"></div></div><strong style="color:{color}">'
+                                 f'{sign}${abs(change):,.2f}</strong></div>')
+                parts.append('<div class="foot">These contributions explain the model prediction. '
+                             'They do not establish cause and effect.</div>')
+                st.html("".join(parts))
+            with download:
+                st.download_button(
+                    "Download report", prediction_pdf(person, value, bundle, baseline, effects),
+                    file_name="insurance-estimate.pdf", mime="application/pdf",
+                    on_click="ignore", icon=":material/download:", width="stretch")
+        st.caption("Estimates are for exploration only. They are not insurance quotes.")
     with scenario:
-        st.subheader("Compare two profiles")
-        st.write("Edit the alternative below. The sidebar controls the current profile.")
-        if st.button("Copy current profile to alternative") or "initial_alt" not in st.session_state:
+        st.subheader("Compare profiles")
+        st.caption("Change the original profile in Estimate. Edit the alternative here to see the difference.")
+        if st.button("Copy original to alternative", icon=":material/content_copy:") or "initial_alt" not in st.session_state:
             st.session_state["initial_alt"] = person.copy()
             for field in person:
                 st.session_state.pop("alt"+field, None)
         left, right = st.columns(2)
-        with left:
-            current = estimate(person, "Current")
-            st.dataframe(pd.DataFrame([person]).T.rename(columns={0: "Current profile"}).astype(str))
-        with right:
+        with left, st.container(key="current"):
+            current = estimate(person, "Original profile")
+            for name, setting in person.items():
+                st.html(f'<div class="foot" style="display:flex;justify-content:space-between">'
+                        f'{labels[name]}<b>{str(setting).title()}</b></div>')
+        with right, st.container(key="alternative"):
             result = st.container()
             alternative = profile("alt", st.session_state["initial_alt"])
             with result:
-                estimate(alternative, "Alternative", current)
+                estimate(alternative, "Alternative profile", current)
         st.caption("Differences are model predictions for hypothetical profiles.")
     with analytics:
         st.subheader("Observed charges")
@@ -245,8 +265,8 @@ def main():
                         "age":"Age", "children":"Children"},
                 color_discrete_map={"no":teal, "yes":orange}))
     with comparison:
-        st.subheader("Nested cross-validation")
-        st.caption("Five evaluation folds with three tuning folds each. Only training rows "
+        st.subheader("Model performance")
+        st.caption("Nested cross-validation with five evaluation folds with three tuning folds each. Only training rows "
                    "are used. The app uses the notebook's SVR model.")
         path = DATA_PATH.with_name("benchmark.csv")
         if path.is_file():
@@ -256,7 +276,7 @@ def main():
             metric = st.radio("Inspect fold results", ["RMSE", "MAE", "R2"], horizontal=True)
             st.plotly_chart(px.box(scores, x="Model", y=metric, points="all",
                                    hover_data=["Fold"], color_discrete_sequence=[teal]))
-            st.caption("Lower RMSE and MAE are better. Higher R? is better. "
+            st.caption("Lower RMSE and MAE are better. Higher R-squared is better. "
                        "Each point represents one validation fold.")
         else:
             st.info("Run python benchmark.py to generate comparison results.")

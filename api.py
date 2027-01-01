@@ -16,7 +16,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from sqlalchemy.exc import SQLAlchemyError
 
+import pandas as pd
 import history
+from explain import explain, reference_rows
+from report import prediction_pdf
+from app import DATA_PATH
 from app import MODEL_PATH, load_model, predict_charges
 
 
@@ -39,6 +43,8 @@ class Estimate(BaseModel):
     bmi_extrapolation: bool
     model_version: str
     prediction_id: UUID | None
+    baseline: float | None = None
+    contributions: dict[str, float] | None = None
 
 
 class HistoryEntry(BaseModel):
@@ -132,10 +138,14 @@ async def require_key(request: Request, key: str | None = Depends(key_header)):
 
 @app.post("/v1/predict", response_model=Estimate, dependencies=[Depends(require_key)],
           responses={401: {"description": "Missing or invalid API key"}})
-def predict(profile: Profile, request: Request, response: Response):
+def predict(profile: Profile, request: Request, response: Response, details: bool = False):
     response.headers["Cache-Control"] = "no-store"
     state = request.app.state
     result = predict_charges(state.bundle, profile.model_dump())
+    if details:
+        baseline, contributions = explain(state.bundle["model"], profile.model_dump(),
+                                          reference_rows(pd.read_csv(DATA_PATH)))
+        result.update(baseline=baseline, contributions=contributions.to_dict())
     prediction_id = None
     if state.history is not None:
         prediction_id = history.record(state.history, state.model_version, result["estimate_usd"])
@@ -165,3 +175,25 @@ def monitoring(request: Request, response: Response):
     response.headers["Cache-Control"] = "no-store"
     state = request.app.state
     return {"model_version": state.model_version, **state.monitor.snapshot()}
+
+@app.post("/v1/report", dependencies=[Depends(require_key)])
+def report(profile: Profile, request: Request):
+    bundle = request.app.state.bundle
+    person = profile.model_dump()
+    value = predict_charges(bundle, person)["estimate_usd"]
+    baseline, effects = explain(bundle["model"], person, reference_rows(pd.read_csv(DATA_PATH)))
+    return Response(prediction_pdf(person, value, bundle, baseline, effects),
+                    media_type="application/pdf", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/v1/analytics", dependencies=[Depends(require_key)])
+def analytics(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    data = pd.read_csv(DATA_PATH).drop_duplicates()
+    data["bmi"] = data.bmi.round().astype(int)
+    groups = {}
+    for field in ["age", "bmi", "children"]:
+        groups[field] = (data.groupby(["region", "smoker", field]).charges
+                         .agg(["size", "sum"]).reset_index().to_dict("records"))
+    scores = pd.read_csv(DATA_PATH.with_name("benchmark.csv"))
+    return {"groups": groups, "scores": scores.to_dict("records")}

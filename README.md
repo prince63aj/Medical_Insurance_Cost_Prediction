@@ -1,5 +1,33 @@
 # Medical Insurance Cost Prediction Using Machine Learning
 
+## ChargeScope for Windows
+
+![ChargeScope React estimator](docs/react-desktop.png)
+
+[Phone preview](docs/react-mobile.png)
+
+Double-click **Start ChargeScope.cmd** in a configured workspace. The launcher starts FastAPI on 127.0.0.1 port 8100 and opens the React interface in your default browser. No Streamlit installation or account is needed for this interface. Leave the terminal open while using the dashboard. Press Ctrl+C to stop the service.
+
+### First-time setup after cloning
+
+Use Python 3.13 and Node.js 22.12 or later. From the repository root in PowerShell, run these commands once.
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-api.txt
+Push-Location frontend
+npm.cmd ci
+npm.cmd run build
+Pop-Location
+.\.venv\Scripts\python.exe serve_ui.py --open
+```
+
+The launcher trains a missing local model on first use. Rebuild with `npm.cmd run build` inside `frontend` after editing the React code. Use `serve_ui.py` without `--open` to print a one-time sign-in link. Keep that link private. If the browser session expires, restart the launcher. The browser session can request estimates, explanations, PDF reports and aggregated analytics. Prediction history and monitoring require the separate API key. Automatic estimates, including the default example and comparisons, count toward monitoring and any enabled history. Keep this launcher local.
+
+**Estimator** updates after editing a profile. **Compare** lets you change a second profile independently. **Insights** groups observed charges by region, smoking status and age, BMI or children. **Models** shows the saved validation results. The Streamlit interface remains available separately with its own dependencies.
+
+To repeat the optional browser checks with Microsoft Edge installed, install Playwright in the virtual environment and run `.\.venv\Scripts\python.exe tests/browser_ui.py` with port 8100 free and history disabled.
+
 ## Project Overview
 
 Medical insurance charges vary from person to person depending on factors such as age, BMI, smoking habits, gender, number of children and residential region.
@@ -298,12 +326,16 @@ The notebook and app share the same BMI categories. Values of 18.5, 25 and 30 be
 
 The app accepts ages 18-64, BMI values from 10-70, and 0-5 children. It warns when BMI is outside the range observed in the model-training split, since predictions beyond that range are extrapolations. BMI outliers are retained rather than globally capped before splitting. The app displays a 90% split-conformal prediction interval calibrated from a held-out part of the training data. This targets marginal coverage on similar data and is not a guarantee for an individual or an insurance quote.
 
-### Dashboard
+### ChargeScope dashboard
 
-- **Estimate** shows the prediction interval and each input's dollar contribution. The sidebar controls the current profile.
-- **Compare profiles** holds an independent alternative. Copy the current profile before changing one field to isolate its effect on the estimate.
+![ChargeScope desktop estimate](docs/dashboard.png)
+
+[Mobile layout](docs/mobile.png)
+
+- **Estimate** shows the prediction interval and each input's dollar contribution. Edit the fields in Your profile to update the estimate.
+- **Compare** holds an independent alternative. Copy the current profile before changing one field to isolate its effect on the estimate.
 - **Explore data** filters observed charges by region and plots them against age, BMI or number of children.
-- **Model comparison** shows the saved fold scores in `benchmark.csv`. Refresh them after changing the data or model grids with `python benchmark.py`.
+- **Models** shows the saved fold scores in `benchmark.csv`. Refresh them after changing the data or model grids with `python benchmark.py`.
 
 ### How explanations work
 
@@ -324,7 +356,7 @@ SVR had the lowest mean RMSE among these configurations. The small RMSE gap to C
 
 ### Download an estimate
 
-In **Estimate**, select **Download current estimate (PDF)**. The one-page report includes the sidebar profile, estimated charges, interval and six SHAP contributions. It is generated in memory and includes personal inputs. Review the file before sharing it.
+In **Estimate**, select **Download report**. The one-page report includes the current profile, estimated charges, interval and six SHAP contributions. It is generated in memory and includes personal inputs. Review the file before sharing it.
 
 ### Track experiments locally
 

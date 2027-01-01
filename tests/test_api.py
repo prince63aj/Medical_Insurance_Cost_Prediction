@@ -38,6 +38,17 @@ class ApiTests(unittest.TestCase):
                     with TestClient(app):
                         pass
 
+    def test_react_data(self):
+        result = self.client.post("/v1/predict?details=true", json=self.profile).json()
+        self.assertAlmostEqual(result["baseline"] + sum(result["contributions"].values()),
+                               result["estimate_usd"])
+        pdf = self.client.post("/v1/report", json=self.profile)
+        self.assertTrue(pdf.content.startswith(b"%PDF-"))
+        data = self.client.get("/v1/analytics").json()
+        self.assertEqual(len(data["scores"]), 20)
+        self.assertEqual(sum(row["size"] for row in data["groups"]["age"]), 1337)
+        self.assertEqual(self.client.get("/v1/analytics", headers={"X-API-Key":"wrong"}).status_code, 401)
+
     def test_prediction(self):
         response = self.client.post("/v1/predict", json=self.profile)
         self.assertEqual(response.status_code, 200)

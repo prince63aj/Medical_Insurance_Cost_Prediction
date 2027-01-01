@@ -7,3 +7,7 @@
 !insurance.csv
 !benchmark.csv
 !monitoring.py
+!dashboard.css
+!.streamlit/
+!.streamlit/config.toml
+!requirements-core.txt

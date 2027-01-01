@@ -1,4 +1,4 @@
--r requirements-app.txt
+-r requirements-core.txt
 fastapi==0.170.9
 pydantic==2.14.4
 uvicorn==0.58.0
