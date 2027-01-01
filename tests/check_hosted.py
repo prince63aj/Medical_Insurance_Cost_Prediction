@@ -1,15 +1,12 @@
-"""Check an already running hosted service with temporary test credentials."""
-import os
+"""Check an already running hosted service as a public visitor."""
 import sys
 import json
-import base64
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
 def check(base):
-    login = base64.b64encode(("viewer:" + os.environ["DASHBOARD_PASSWORD"]).encode()).decode()
-    headers = {"Authorization":"Basic "+login, "X-ChargeScope":"browser",
+    headers = {"X-ChargeScope":"browser",
                "Sec-Fetch-Site":"same-origin", "Content-Type":"application/json"}
 
     def expect(path, status, auth=None, profile=None):
@@ -22,15 +19,17 @@ def check(base):
         return result.read()
 
     expect("/health/ready", 200)
-    expect("/", 401)
-    assert b'id="root"' in expect("/", 200, headers)
+    assert b'id="root"' in expect("/", 200)
     expect("/v1/monitoring", 401, headers)
+    expect("/v1/predictions/00000000-0000-0000-0000-000000000000", 401, headers)
     expect("/v1/analytics", 401)
     expect("/v1/analytics", 200, headers)
     person = dict(age=35, sex="female", bmi=26., children=1, smoker="no", region="northeast")
     expect("/v1/predict", 401, profile=person)
     data = json.loads(expect("/v1/predict?details=true", 200, headers, person))
     assert len(data["contributions"]) == 6
+    assert data["prediction_id"] is None
+    assert expect("/v1/report", 200, headers, person).startswith(b"%PDF-")
     print("Hosted access and prediction tests passed")
 
 

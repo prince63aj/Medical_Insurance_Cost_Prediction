@@ -147,7 +147,7 @@ def predict(profile: Profile, request: Request, response: Response, details: boo
                                           reference_rows(pd.read_csv(DATA_PATH)))
         result.update(baseline=baseline, contributions=contributions.to_dict())
     prediction_id = None
-    if state.history is not None:
+    if state.history is not None and not getattr(request.state, "public_dashboard", False):
         prediction_id = history.record(state.history, state.model_version, result["estimate_usd"])
     request.state.sample = (profile.model_dump(), result["estimate_usd"])
     return Estimate(**result, prediction_id=prediction_id, model_version=state.model_version)

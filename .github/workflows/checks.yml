@@ -53,8 +53,7 @@ jobs:
         run: docker build -f Dockerfile.react -t chargescope .
       - name: Verify hosted service access and prediction
         run: |
-          export DASHBOARD_PASSWORD=$(openssl rand -hex 24)
           export INSURANCE_API_KEY=$(openssl rand -hex 32)
-          docker run -d --name hosted -e DASHBOARD_PASSWORD -e INSURANCE_API_KEY -p 127.0.0.1:10000:10000 chargescope
+          docker run -d --name hosted -e INSURANCE_API_KEY -p 127.0.0.1:10000:10000 chargescope
           curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:10000/health/ready
           python tests/check_hosted.py http://127.0.0.1:10000

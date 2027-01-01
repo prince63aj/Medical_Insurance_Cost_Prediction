@@ -4,9 +4,9 @@
 
 [Deploy ChargeScope to Render](https://render.com/deploy?repo=https://github.com/prince63aj/Medical_Insurance_Cost_Prediction)
 
-The Blueprint builds React and the FastAPI model service in one container using `Dockerfile.react`. Review the free web service plan before confirming. Once the health check passes, open the service HTTPS URL. Use **viewer** as the username and the generated **DASHBOARD_PASSWORD** from the service environment as the password. Keep both that password and the separate **INSURANCE_API_KEY** private.
+The Blueprint builds React and the FastAPI model service in one container using `Dockerfile.react`. Review the free web service plan before confirming. Once the health check passes, open the service HTTPS URL. Visitors can open the hosted dashboard without signing in. Estimates, explanations, reports and analytics are public. Keep **INSURANCE_API_KEY** private.
 
-Use synthetic inputs for this preview. The browser login is shared. Close the private browser session to clear browser credentials. The API key protects monitoring and history. History is disabled by default. The service does not provision a database. The image trains from the original CSV during the build. Local model promotions do not change the hosted model. Deploy updates manually after reviewing changes. The readiness endpoint is `/health/ready`.
+Use synthetic inputs for this preview. Anonymous dashboard estimates contribute to aggregate monitoring and skip prediction history even if a database is configured. The API key protects monitoring and history. History is disabled by default. The service does not provision a database. The image trains from the original CSV during the build. Local model promotions do not change the hosted model. Deploy updates manually after reviewing changes. The readiness endpoint is `/health/ready`.
 
 ## ChargeScope for Windows
 

@@ -19,7 +19,7 @@ async function api(path, body, signal){
   await session
   const res = await fetch('/v1/'+path,{signal,method:body?'POST':'GET',
     headers:{'X-ChargeScope':'browser','Content-Type':'application/json'},body:JSON.stringify(body)})
-  if(res.status===401) throw Error(hosted ? 'Reload and sign in again.' : 'Open the one-time link printed by serve_ui.py. Restart it for a new link.')
+  if(res.status===401) throw Error(hosted ? 'Open the dashboard directly in a current browser and reload.' : 'Open the one-time link printed by serve_ui.py. Restart it for a new link.')
   if(!res.ok) throw Error('Request failed ('+res.status+'). Check the local service and try again.')
   return path==='report'?res.blob():res.json()
 }
@@ -126,7 +126,7 @@ function App(){
       <div className="brand"><span><Activity strokeWidth={2.6}/></span>ChargeScope</div>
       <nav>{tabs.map(([name,Icon],i)=><button key={name} aria-current={i===tab?'page':undefined}
         onClick={()=>setTab(i)}><Icon/>{name}</button>)}</nav>
-      <div className="status"><i/>{hosted?"Hosted workspace":"Local workspace"}</div>
+      <div className="status"><i/>{hosted?"Public demo":"Local workspace"}</div>
     </div></header>
     <main className="wrap">
       <div className="heading flex justify-between items-center gap-3 flex-wrap">
