@@ -18,6 +18,7 @@ This project uses Python for data analysis, visualization, data preprocessing an
 - Improve model performance using hyperparameter tuning.
 - Evaluate average performance and fold-to-fold variation.
 - Inspect held-out residuals and subgroup error patterns.
+- Try an interactive insurance cost estimate with a Streamlit app.
 
 ## Dataset Information
 
@@ -133,11 +134,16 @@ Medical-Insurance-Cost-Prediction/
 │
 ├── Analysis.ipynb
 │
+├── app.py
+│
 ├── insurance.csv
 │
 ├── requirements.txt
 │
 ├── .gitignore
+│
+├── tests/
+│   └── test_app.py
 │
 └── README.md
 ```
@@ -178,6 +184,22 @@ Alternatively, start Jupyter from the project folder:
 ```
 
 The notebook saves `insurance_cost_model.joblib` in the project folder. This generated model file is ignored by Git.
+
+### Run the prediction app
+
+Run all cells in `Analysis.ipynb` first so the trained model file exists, then start the app from the project folder:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+The app accepts ages 18-64, BMI values from 10-70, and 0-5 children; these limits match the notebook's feature categories and observed child-count range. Predictions are educational estimates, not insurance quotes.
+
+### Run app tests
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests
+```
 
 ## Reproducibility
 
