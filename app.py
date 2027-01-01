@@ -1,6 +1,8 @@
+from math import ceil
 from pathlib import Path
 
 import joblib
+import numpy as np
 import pandas as pd
 
 
@@ -58,8 +60,40 @@ def build_customer_features(
     )
 
 
+def conformal_interval_radius(y_true, y_pred, coverage: float = 0.9) -> float:
+    y_true = np.asarray(y_true, dtype=float).reshape(-1)
+    y_pred = np.asarray(y_pred, dtype=float).reshape(-1)
+    if not 0 < coverage < 1:
+        raise ValueError("Coverage must be between 0 and 1.")
+    if y_true.size == 0 or y_true.shape != y_pred.shape:
+        raise ValueError(
+            "Calibration targets and predictions must have equal nonzero lengths."
+        )
+    if not np.isfinite(y_true).all() or not np.isfinite(y_pred).all():
+        raise ValueError("Calibration targets and predictions must be finite.")
+
+    scores = np.abs(y_true - y_pred)
+    rank = ceil((scores.size + 1) * coverage)
+    if rank > scores.size:
+        return float("inf")
+    return float(np.partition(scores, rank - 1)[rank - 1])
+
+
 def load_model(model_path: Path = MODEL_PATH):
-    return joblib.load(model_path)
+    bundle = joblib.load(model_path)
+    required_keys = {"model", "interval_radius", "interval_coverage"}
+    if not isinstance(bundle, dict) or not required_keys.issubset(bundle):
+        raise ValueError(
+            "The saved artifact does not include calibrated prediction intervals. "
+            "Rerun all cells in Analysis.ipynb."
+        )
+    if not callable(getattr(bundle["model"], "predict", None)):
+        raise ValueError("The saved artifact does not contain a usable prediction model.")
+    if not np.isfinite(bundle["interval_radius"]) or bundle["interval_radius"] < 0:
+        raise ValueError("The saved prediction interval radius is invalid.")
+    if not 0 < bundle["interval_coverage"] < 1:
+        raise ValueError("The saved prediction interval coverage is invalid.")
+    return bundle
 
 
 def main():
@@ -82,7 +116,13 @@ def main():
         )
         st.stop()
 
-    model = load_model()
+    try:
+        bundle = load_model()
+    except ValueError as error:
+        st.error(
+            f"{error} Run all cells in Analysis.ipynb to refresh the model artifact."
+        )
+        st.stop()
 
     with st.form("customer_details"):
         left, right = st.columns(2)
@@ -109,8 +149,19 @@ def main():
             smoker=smoker,
             region=region,
         )
-        estimate = float(model.predict(customer)[0])
+        estimate = float(bundle["model"].predict(customer)[0])
         st.metric("Estimated insurance charges", f"${estimate:,.2f}")
+        radius = float(bundle["interval_radius"])
+        coverage_pct = int(round(float(bundle["interval_coverage"]) * 100))
+        st.write(
+            f"{coverage_pct}% prediction interval: "
+            f"${max(0.0, estimate - radius):,.2f} - "
+            f"${estimate + radius:,.2f}"
+        )
+        st.caption(
+            "This split-conformal interval targets marginal coverage on similar data; "
+            "it is not a guarantee for an individual or an insurance quote."
+        )
 
 
 if __name__ == "__main__":

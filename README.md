@@ -113,6 +113,7 @@ The models are evaluated using:
 - Root Mean Squared Error (RMSE)
 - R² Score
 - 95% bootstrap intervals for held-out MAE, RMSE and R²
+- A 90% split-conformal prediction interval for individual estimates
 - A training-only learning curve for the selected model
 
 Model performance is compared before and after hyperparameter tuning.
@@ -183,7 +184,7 @@ Alternatively, start Jupyter from the project folder:
 .\.venv\Scripts\python.exe -m jupyter notebook Analysis.ipynb
 ```
 
-The notebook saves `insurance_cost_model.joblib` in the project folder. This generated model file is ignored by Git.
+The notebook saves the trained model and its calibrated prediction-interval settings in `insurance_cost_model.joblib` in the project folder. This generated file is ignored by Git.
 
 ### Run the prediction app
 
@@ -193,7 +194,7 @@ Run all cells in `Analysis.ipynb` first so the trained model file exists, then s
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-The app accepts ages 18-64, BMI values from 10-70, and 0-5 children; these limits match the notebook's feature categories and observed child-count range. Predictions are educational estimates, not insurance quotes.
+The app accepts ages 18-64, BMI values from 10-70, and 0-5 children; these limits match the notebook's feature categories and observed child-count range. It displays a 90% split-conformal prediction interval calibrated from a held-out part of the training data. This targets marginal coverage on similar data and is not a guarantee for an individual or an insurance quote.
 
 ### Run app tests
 
@@ -206,6 +207,8 @@ The tests cover app input feature generation and a trained preprocessing/model p
 ## Reproducibility
 
 - Train/test split seed: `42` (20% held out).
+- Calibration split: 20% of the remaining training data; the final test set is not used to calibrate intervals.
+- Individual prediction intervals: 90% split-conformal coverage target using absolute calibration residuals.
 - Cross-validation: five shuffled folds with seed `42`.
 - Test-metric bootstrap: 1,000 resamples with seed `42`.
 - Learning-curve sample shuffle: seed `42`.
@@ -215,6 +218,8 @@ The tests cover app input feature generation and a trained preprocessing/model p
 ## Key Findings
 
 The analysis explores the influence of different demographic and lifestyle factors on medical insurance expenses.
+
+For the current seeded split, the 90% individual prediction interval covered 91.8% of held-out test cases with a mean width of about $12,280. This is an empirical result for this dataset and split, not an individual guarantee.
 
 Some important patterns investigated include:
 

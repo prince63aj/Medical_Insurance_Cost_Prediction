@@ -10,7 +10,7 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from app import build_customer_features, load_model
+from app import build_customer_features, conformal_interval_radius, load_model
 
 
 class BuildCustomerFeaturesTests(unittest.TestCase):
@@ -118,16 +118,43 @@ class ModelPersistenceTests(unittest.TestCase):
                 ("regressor", Ridge()),
             ]
         ).fit(customers, targets)
+        bundle = {
+            "model": model,
+            "interval_radius": 1234.5,
+            "interval_coverage": 0.9,
+        }
 
         with tempfile.TemporaryDirectory() as temp_dir:
             model_path = Path(temp_dir) / "insurance_cost_model.joblib"
-            joblib.dump(model, model_path)
-            reloaded_model = load_model(model_path)
+            joblib.dump(bundle, model_path)
+            reloaded_bundle = load_model(model_path)
 
         np.testing.assert_allclose(
-            reloaded_model.predict(customers),
+            reloaded_bundle["model"].predict(customers),
             model.predict(customers),
         )
+        self.assertEqual(reloaded_bundle["interval_radius"], 1234.5)
+        self.assertEqual(reloaded_bundle["interval_coverage"], 0.9)
+
+
+class ConformalIntervalTests(unittest.TestCase):
+    def test_uses_finite_sample_conformal_order_statistic(self):
+        radius = conformal_interval_radius(
+            y_true=[1, 2, 3, 4],
+            y_pred=[0, 0, 0, 0],
+            coverage=0.5,
+        )
+
+        self.assertEqual(radius, 3.0)
+
+    def test_returns_infinite_radius_when_sample_cannot_support_coverage(self):
+        radius = conformal_interval_radius(
+            y_true=[1, 2],
+            y_pred=[0, 0],
+            coverage=0.95,
+        )
+
+        self.assertTrue(np.isinf(radius))
 
 
 if __name__ == "__main__":
